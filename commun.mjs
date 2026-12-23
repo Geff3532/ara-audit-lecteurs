@@ -59,16 +59,40 @@ function lireEtat() {
     focus: ((a?.tagName || "").toLowerCase() + " " + (a?.getAttribute("aria-label") || a?.textContent || "").replace(/\s+/g, " ").trim()).slice(0, 80) };
 }
 
-// bouton d'envoi : annoncé, JAMAIS activé (un formulaire de contact sans champ obligatoire part vide)
-function envoi() {
-  const e = document.querySelector("[data-lecteur-cible]");
-  if (!e) return false;
-  if (e.matches("button,input") && ["submit", "image"].includes(e.type) && e.form) return true;
-  if (e.matches("input,select,textarea") && e.form && !["button", "reset", "checkbox", "radio"].includes(e.type)) return true;
-  if (e.matches("summary,[aria-expanded],[aria-haspopup]:not([aria-haspopup=false])")) return false;
-  const t = (e.getAttribute("aria-label") || e.textContent || e.value || e.title || "").trim();
-  return e.matches("button,input,[role=button]") &&
-    /\b(envoyer|valider|soumettre|submit|send|publier|partager|payer|supprimer|se connecter|connexion|s['’]inscrire|s['’]abonner)\b/i.test(t);
+// Avant toute activation : raison de NE PAS activer, sinon null (un formulaire de contact sans champ obligatoire part vide)
+function refus({ par, attendu }) {
+  const e = document.querySelector("[data-lecteur-cible]"), a = document.activeElement;
+  if (!e) return "élément disparu";
+  const nom = (e.getAttribute("aria-label") || e.textContent || e.value || e.title || e.querySelector("img[alt]")?.alt || "").replace(/\s+/g, " ").trim();
+  if (par === "index" && nom !== attendu) return "autre élément que celui de la collecte : non activé";
+  if (!a || !(a === e || e.contains(a))) return "ne prend pas le focus : la touche partirait sur un autre élément";
+  const envoi = (x) => {
+    if (x.matches("button,input") && ["submit", "image"].includes(x.type) && x.form) return true;
+    if (x.matches("input,select,textarea") && x.form && !["button", "reset"].includes(x.type)) return true;   // Entrée dans un champ soumet
+    if (x.matches("summary,[aria-expanded],[aria-haspopup]:not([aria-haspopup=false])")) return false;
+    return x.matches("button,input,[role=button]") && nom.length <= 40 && !nom.endsWith("?") &&
+      /^(envoyer|envoi|valider|soumettre|submit|send|publier|partager|payer|supprimer|confirmer|signer|connexion|login|((se|me|s|m|je|nous)[ '’]*){0,2}(connecte|inscri|abonne)\w*)(?![\wà-ÿ])/i.test(nom);
+  };
+  return envoi(e) || envoi(a) ? "bouton d'envoi : annoncé, jamais activé" : null;
+}
+
+// Verrou posé dans la page juste avant l'activation : aucun formulaire ni aucune requête autre que GET/HEAD ne part vers le site
+function verrou() {
+  if (window.__auditVerrou) return;
+  const v = window.__auditVerrou = [], note = (x) => { if (v.length < 20) v.push(x); };
+  addEventListener("submit", (e) => { e.preventDefault(); e.stopImmediatePropagation(); note("submit " + (e.target.action || "")); }, true);
+  for (const n of ["submit", "requestSubmit"]) HTMLFormElement.prototype[n] = function () { note(n + "() " + (this.action || "")); };
+  const non = (m) => !/^(GET|HEAD)$/i.test(m || "GET");
+  const f = window.fetch;
+  window.fetch = function (u, o) {
+    const m = o?.method || u?.method;
+    if (non(m)) { note(m + " " + (u?.url || u)); return Promise.reject(new TypeError("requête bloquée par l'audit")); }
+    return f.apply(this, arguments);
+  };
+  const X = XMLHttpRequest.prototype, o = X.open, s = X.send;
+  X.open = function (m, u) { this.__m = m; this.__u = u; return o.apply(this, arguments); };
+  X.send = function () { if (non(this.__m)) { note(this.__m + " " + this.__u); this.abort(); return; } return s.apply(this, arguments); };
+  if (navigator.sendBeacon) navigator.sendBeacon = (u) => { note("beacon " + u); return true; };
 }
 
 // élément focalisé : de quoi le reconnaître, et le conteneur aria-hidden="true" qui le cache aux lecteurs (null sinon)
@@ -143,9 +167,13 @@ async function cible(l, c) {
   if (!dit(r.annonce)) r.annonce_demandee = await ecoute(l, l.direFocus, 500);   // sinon : on lui demande l'élément focalisé
   if (c.type === "composant") {
     r.etat_avant = await page.evaluate(lireEtat);
-    if (await page.evaluate(envoi)) return { ...r, envoi: true, non_active: "bouton d'envoi : annoncé, jamais activé" };
+    const non = await page.evaluate(refus, { par: r.trouve.par, attendu: c.nom ?? null });
+    if (non) return { ...r, non_active: non };
+    await page.evaluate(verrou);
     r.apres_activation = await ecoute(l, () => l.activer(), 1500);
     r.etat_apres = await page.evaluate(lireEtat);
+    const bloques = await page.evaluate(() => window.__auditVerrou || []);
+    if (bloques.length) r.envois_bloques = bloques;   // rien n'est parti ; un message d'erreur du site peut venir de ce blocage
     if (r.etat_apres?.url && r.etat_avant?.url && r.etat_apres.url !== r.etat_avant.url) {
       r.navigation = r.etat_apres.url;                   // le composant a changé de page : revenir
       await page.goto(r.etat_avant.url);
