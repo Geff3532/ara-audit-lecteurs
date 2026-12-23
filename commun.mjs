@@ -235,6 +235,7 @@ async function traiterPage(l, p) {
     await l.page.goto(p.url);
     await pause(4000);
     res.titre = await l.page.title();
+    const ici = () => l.page.evaluate(() => location.href.split("#")[0]).catch(() => null), depart = await ici();
     const contenu = await l.versLeContenu();
     if (contenu === false) res.focus_contenu = false;   // NVDA : focus système resté dans l'interface de Firefox
     if (l.arrivee) res.arrivee = await ecoute(l, l.arrivee, 500);
@@ -246,6 +247,12 @@ async function traiterPage(l, p) {
         if (Date.now() - t0 > BORNE_PAGE_MS - 120_000) { res.cibles.push({ ...c, erreur: "borne de temps de la page atteinte" }); continue; }
         try { res.cibles.push(await cible(l, c)); } catch (e) { res.cibles.push({ ...c, erreur: String(e).slice(0, 300) }); }
         const x = res.cibles.at(-1);
+        // une activation a changé de page ou ouvert un onglet : sans retour, les cibles suivantes seraient lues ailleurs (22/12/2026, 13 communes)
+        const autres = c.type === "composant" && l.page.fermerAutres ? await l.page.fermerAutres() : 0;
+        if (autres || (await ici()) !== depart) {
+          x.page_rechargee = true;
+          await l.page.goto(p.url); await pause(4000); await l.versLeContenu();
+        }
         console.log(`  ${p.slug} ${c.id} ${JSON.stringify(x.annonce?.parole || x.fleches?.parole || x.erreur || "").slice(0, 160)}`);
       }
     }

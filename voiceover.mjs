@@ -46,7 +46,13 @@ async function main() {
   const optionTab = () => wd("POST", `${s}/actions`, { actions: [{ type: "key", id: "clavier", actions: [
     { type: "keyDown", value: "\uE00A" }, { type: "keyDown", value: "\uE004" }, { type: "keyUp", value: "\uE004" }, { type: "keyUp", value: "\uE00A" }] }] });
   const page = { goto: (url) => wd("POST", `${s}/url`, { url }), title: () => wd("GET", `${s}/title`),
-    evaluate: (f, a) => wd("POST", `${s}/execute/sync`, { script: `return (${f}).apply(null, arguments)`, args: a === undefined ? [] : [a] }) };
+    evaluate: (f, a) => wd("POST", `${s}/execute/sync`, { script: `return (${f}).apply(null, arguments)`, args: a === undefined ? [] : [a] }),
+    fermerAutres: async () => {
+      const ici = await wd("GET", `${s}/window`), x = (await wd("GET", `${s}/window/handles`)).filter((h) => h !== ici);
+      for (const h of x) { await wd("POST", `${s}/window`, { handle: h }); await wd("DELETE", `${s}/window`); }
+      if (x.length) await wd("POST", `${s}/window`, { handle: ici });
+      return x.length;
+    } };
 
   async function versLeContenu() {
     await macOSActivate(MacOSApplications.Safari);

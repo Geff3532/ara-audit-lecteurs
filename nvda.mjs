@@ -25,7 +25,8 @@ async function main() {
   env.firefox_bidi = await browser.version();
   ecrireEnvironnement(SORTIE, env);
   const p = (await browser.pages())[0] || (await browser.newPage());
-  const page = { goto: (u) => p.goto(u, { waitUntil: "load", timeout: 45_000 }), title: () => p.title(), evaluate: (f, a) => p.evaluate(f, a) };
+  const page = { goto: (u) => p.goto(u, { waitUntil: "load", timeout: 45_000 }), title: () => p.title(), evaluate: (f, a) => p.evaluate(f, a),
+    fermerAutres: async () => { const x = (await browser.pages()).filter((y) => y !== p); for (const y of x) await y.close().catch(() => {}); if (x.length) await p.bringToFront(); return x.length; } };
 
   // amener NVDA sur le contenu web (repris de @guidepup/playwright navigateNVDAtoWebContent)
   async function versLeContenu() {

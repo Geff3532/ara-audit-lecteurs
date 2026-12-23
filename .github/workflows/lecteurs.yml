@@ -64,6 +64,10 @@ jobs:
         run: npx guidepup install voiceover
       - name: Autoriser l'automatisation de Safari (safaridriver)
         run: sudo safaridriver --enable
+      - name: "Couper les coins actifs de macOS (celui du bas à droite ouvre « Note rapide » par-dessus Safari)"
+        run: |
+          for c in tl tr bl br; do defaults write com.apple.dock "wvous-$c-corner" -int 1; defaults write com.apple.dock "wvous-$c-modifier" -int 0; done
+          killall Dock || true
       - name: Restitution VoiceOver + Safari
         env:
           PAGES_JSON: ${{ inputs.pages }}
