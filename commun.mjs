@@ -2,6 +2,7 @@
 // Entrée (variable PAGES_JSON) : {"mode": "cible"|"complet", "pages": [{"slug", "url", "cibles": [...]}]}
 // Cible : {id, test, type: "composant"|"lecture"|"cadre"|"cache"|"parcours", requete, index?, nom?, texte?, src?, pas?, tabs?, focalisables?, touches?}
 //   composant (7.1)          : focus sur l'élément, annonce, activation par le lecteur, annonce + états ARIA avant/après, Échap
+//                              (bouton d'envoi d'un formulaire : annonce seule, `non_active`, rien ne part vers le site)
 //   lecture (1.3, 1.6, 4.13) : focus sur l'élément, annonce, puis `pas` éléments suivants (curseur du lecteur)
 //   cadre (4.13, iframe)     : focus sur l'iframe, annonce, puis `tabs` Tab DANS le cadre : `interieur` = [{parole, item, dans_cadre}]
 //                              (les flèches depuis l'iframe lisaient ce qui SUIT le cadre : Neuvy 24/11, cible 4.13-f3)
@@ -56,6 +57,18 @@ function lireEtat() {
   return e && { "aria-expanded": e.getAttribute("aria-expanded"), "aria-pressed": e.getAttribute("aria-pressed"),
     "aria-selected": e.getAttribute("aria-selected"), "aria-checked": e.getAttribute("aria-checked"), url: location.href, dialogues: dlg.length,
     focus: ((a?.tagName || "").toLowerCase() + " " + (a?.getAttribute("aria-label") || a?.textContent || "").replace(/\s+/g, " ").trim()).slice(0, 80) };
+}
+
+// bouton d'envoi : annoncé, JAMAIS activé (un formulaire de contact sans champ obligatoire part vide)
+function envoi() {
+  const e = document.querySelector("[data-lecteur-cible]");
+  if (!e) return false;
+  if (e.matches("button,input") && ["submit", "image"].includes(e.type) && e.form) return true;
+  if (e.matches("input,select,textarea") && e.form && !["button", "reset", "checkbox", "radio"].includes(e.type)) return true;
+  if (e.matches("summary,[aria-expanded],[aria-haspopup]:not([aria-haspopup=false])")) return false;
+  const t = (e.getAttribute("aria-label") || e.textContent || e.value || e.title || "").trim();
+  return e.matches("button,input,[role=button]") &&
+    /\b(envoyer|valider|soumettre|submit|send|publier|partager|payer|supprimer|se connecter|connexion|s['’]inscrire|s['’]abonner)\b/i.test(t);
 }
 
 // élément focalisé : de quoi le reconnaître, et le conteneur aria-hidden="true" qui le cache aux lecteurs (null sinon)
@@ -130,6 +143,7 @@ async function cible(l, c) {
   if (!dit(r.annonce)) r.annonce_demandee = await ecoute(l, l.direFocus, 500);   // sinon : on lui demande l'élément focalisé
   if (c.type === "composant") {
     r.etat_avant = await page.evaluate(lireEtat);
+    if (await page.evaluate(envoi)) return { ...r, envoi: true, non_active: "bouton d'envoi : annoncé, jamais activé" };
     r.apres_activation = await ecoute(l, () => l.activer(), 1500);
     r.etat_apres = await page.evaluate(lireEtat);
     if (r.etat_apres?.url && r.etat_avant?.url && r.etat_apres.url !== r.etat_avant.url) {

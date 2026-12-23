@@ -15,6 +15,8 @@
   <div aria-hidden="true"><p>Texte secret masqué</p><a href="#cache">Lien masqué</a></div>
   <a href="#apres">Lien après la zone</a>
   <button>Bouton après la zone</button>
+  <!-- formulaire témoin : sans champ obligatoire, il partirait vide ; l'envoi change le titre du bouton -->
+  <form id="contact" action="#envoye"><input type="text" aria-label="Message"><button id="envoyer" aria-pressed="false">Envoyer le message</button></form>
   <!-- galerie témoin (motif Wix pro-gallery) : vignettes 2 et 3 VISIBLES mais dans un conteneur aria-hidden, focus déplacé aux flèches -->
   <div id="galerie" style="display:flex;gap:8px">
     <div aria-hidden="false"><div class="vignette" role="button" tabindex="0" aria-label="Photo 1">Photo 1</div></div>
@@ -33,6 +35,7 @@
   ouvrir.addEventListener("click", () => { boite.hidden = false; document.getElementById("fermer").focus(); });
   document.getElementById("fermer").addEventListener("click", fermer);
   boite.addEventListener("keydown", (e) => { if (e.key === "Escape") fermer(); });
+  document.getElementById("contact").addEventListener("submit", (e) => { e.preventDefault(); document.getElementById("envoyer").setAttribute("aria-pressed", "true"); });
   const vignettes = [...document.querySelectorAll(".vignette")];
   document.getElementById("galerie").addEventListener("keydown", (e) => {
     const sens = { ArrowRight: 1, ArrowLeft: -1 }[e.key], i = vignettes.indexOf(e.target);
